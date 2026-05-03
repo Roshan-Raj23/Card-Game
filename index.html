@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Call Bridge Scorekeeper</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Call Bridge Scorekeeper</h1>
+    <p class="tagline">Bid. Play. Tally.</p>
+  </header>
+
+  <main id="app">
+
+    <!-- ===================== SETUP SCREEN ===================== -->
+    <section id="setup-screen" class="screen active">
+      <h2>New Game</h2>
+
+      <div class="card">
+        <h3>Players</h3>
+        <div class="player-inputs">
+          <label>P1 <input type="text" id="p1" value="Player 1" maxlength="20" /></label>
+          <label>P2 <input type="text" id="p2" value="Player 2" maxlength="20" /></label>
+          <label>P3 <input type="text" id="p3" value="Player 3" maxlength="20" /></label>
+          <label>P4 <input type="text" id="p4" value="Player 4" maxlength="20" /></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Mode</h3>
+        <div class="radio-row">
+          <label><input type="radio" name="mode" value="singles" checked /> Singles (each scores own)</label>
+          <label><input type="radio" name="mode" value="teams" /> Teams (2v2)</label>
+        </div>
+
+        <div id="team-config" class="hidden">
+          <p class="hint">Partners sit opposite: <strong>Team A = P1 + P3</strong>, <strong>Team B = P2 + P4</strong>. One combined bid per team.</p>
+          <div class="team-inputs">
+            <label>Team A <input type="text" id="teamA" value="Team A" maxlength="20" /></label>
+            <label>Team B <input type="text" id="teamB" value="Team B" maxlength="20" /></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>First Match — Number of Rounds</h3>
+        <p class="hint">A match is a series of rounds. Each round has 13 hands. After this match finishes you can add another.</p>
+        <div class="size-grid">
+          <label><input type="radio" name="match-size" value="4" checked /> 4 rounds</label>
+          <label><input type="radio" name="match-size" value="8" /> 8 rounds</label>
+          <label><input type="radio" name="match-size" value="12" /> 12 rounds</label>
+          <label><input type="radio" name="match-size" value="16" /> 16 rounds</label>
+          <label><input type="radio" name="match-size" value="custom" /> Custom</label>
+        </div>
+        <input type="number" id="customSize" min="1" placeholder="Any number of rounds" disabled />
+      </div>
+
+      <button id="startBtn" class="primary">Start Game</button>
+    </section>
+
+    <!-- ===================== PLAY SCREEN ===================== -->
+    <section id="play-screen" class="screen">
+      <div class="play-header">
+        <div>
+          <h2 id="roundTitle">Round 1 of 6</h2>
+          <p id="roundSize" class="hint">12 hands this round</p>
+        </div>
+        <button id="newGameBtn" class="ghost">New Game</button>
+      </div>
+
+      <div class="card" id="entry-card">
+        <h3 id="phaseTitle">Bids</h3>
+        <p id="phaseHint" class="hint">Enter each player's bid for this round.</p>
+        <div id="entryGrid" class="entry-grid"></div>
+        <div class="row">
+          <button id="lockBidsBtn" class="primary">Lock Bids</button>
+          <button id="submitRoundBtn" class="primary hidden">Submit Round</button>
+          <button id="backToBidsBtn" class="ghost hidden">Back to Bids</button>
+        </div>
+      </div>
+
+      <div class="card hidden" id="match-end-card">
+        <h3>Match Complete</h3>
+        <p class="hint">Add another match (more rounds) or end the game and see the final standings.</p>
+        <div id="standingsLive" class="entry-grid"></div>
+        <h3 style="margin-top:18px">Next Match — Number of Rounds</h3>
+        <div class="size-grid">
+          <label><input type="radio" name="next-size" value="4" checked /> 4 rounds</label>
+          <label><input type="radio" name="next-size" value="8" /> 8 rounds</label>
+          <label><input type="radio" name="next-size" value="12" /> 12 rounds</label>
+          <label><input type="radio" name="next-size" value="16" /> 16 rounds</label>
+          <label><input type="radio" name="next-size" value="custom" /> Custom</label>
+        </div>
+        <input type="number" id="nextCustomSize" min="1" placeholder="Any number of rounds" disabled />
+        <div class="row">
+          <button id="addMatchBtn" class="primary">Add Match</button>
+          <button id="endGameBtn" class="ghost">End Game</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Scoreboard</h3>
+        <div class="table-wrap">
+          <table id="scoreboard">
+            <thead></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+        <button id="editPrevBtn" class="ghost hidden">Edit previous round</button>
+      </div>
+    </section>
+
+    <!-- ===================== SUMMARY SCREEN ===================== -->
+    <section id="summary-screen" class="screen">
+      <h2>Final Scores</h2>
+
+      <div class="card">
+        <ol id="standings" class="standings"></ol>
+      </div>
+
+      <div class="card">
+        <h3>Full Scoreboard</h3>
+        <div class="table-wrap">
+          <table id="finalBoard">
+            <thead></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <button id="newGameBtn2" class="primary">New Game</button>
+    </section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
