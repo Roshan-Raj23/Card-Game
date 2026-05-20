@@ -1,8 +1,10 @@
 /* Call Bridge / Kachuful scorekeeper.
-   Game = sequence of MATCHES. Each match has N rounds. Each round is 13 hands. */
+   Game = sequence of MATCHES. Each match has N rounds. Each round is 13 hands.
+   Match winner (highest match total) earns +1; game ends with match-win standings. */
 
-const STORAGE_KEY = "callbridge_state_v4";
+const STORAGE_KEY = "callbridge_state_v5";
 const HANDS_PER_ROUND = 13;
+const MIN_BID = 4;
 
 let state = null;
 
@@ -158,11 +160,12 @@ function makeRounds(size, matchIdx) {
 }
 
 /* ---------- bid / hands input bounds ---------- */
-/* Each round always has 13 hands → bids and hands range 0–13 for everyone. */
+/* Each round has 13 hands. Bids: 4–13. Hands won: 0–13. */
 
-function bidPlaceholder() { return "0–13"; }
+function bidMin() { return MIN_BID; }
+function bidPlaceholder() { return `${MIN_BID}–${HANDS_PER_ROUND}`; }
 function bidMax() { return HANDS_PER_ROUND; }
-function handsPlaceholder() { return "0–13"; }
+function handsPlaceholder() { return `0–${HANDS_PER_ROUND}`; }
 function handsMax() { return HANDS_PER_ROUND; }
 
 /* ---------- play screen ---------- */
@@ -207,16 +210,16 @@ function renderPlay() {
   if (state.phase === "bidding") {
     phaseTitle.textContent = "Bids";
     phaseHint.textContent = state.mode === "teams"
-      ? "Enter each team's combined bid for this round (0–13)."
-      : "Enter each player's bid for this round (0–13).";
+      ? `Enter each team's combined bid for this round (${bidPlaceholder()}).`
+      : `Enter each player's bid for this round (${bidPlaceholder()}).`;
     lockBtn.classList.remove("hidden");
     submitBtn.classList.add("hidden");
     backBtn.classList.add("hidden");
   } else {
     phaseTitle.textContent = "Hands won";
     phaseHint.textContent = state.mode === "teams"
-      ? "Enter how many hands each team won this round (0–13)."
-      : "Enter how many hands each player won this round (0–13).";
+      ? `Enter how many hands each team won this round (${handsPlaceholder()}).`
+      : `Enter how many hands each player won this round (${handsPlaceholder()}).`;
     lockBtn.classList.add("hidden");
     submitBtn.classList.remove("hidden");
     backBtn.classList.remove("hidden");
@@ -226,23 +229,71 @@ function renderPlay() {
   document.getElementById("editPrevBtn").classList.toggle("hidden", !anySubmitted);
 }
 
+/* ---------- match / round totals ---------- */
+
+function matchTotal(entityId, matchIdx) {
+  let t = 0;
+  for (const r of state.rounds) {
+    if (r.matchIdx === matchIdx && r.submitted && r.scores[entityId] !== undefined) {
+      t += r.scores[entityId];
+    }
+  }
+  return t;
+}
+
+function isMatchComplete(matchIdx) {
+  const rounds = state.rounds.filter(r => r.matchIdx === matchIdx);
+  return rounds.length > 0 && rounds.every(r => r.submitted);
+}
+
+function matchWinners(matchIdx) {
+  if (!isMatchComplete(matchIdx)) return null;
+  const totals = Object.fromEntries(
+    state.entities.map(e => [e.id, matchTotal(e.id, matchIdx)])
+  );
+  const max = Math.max(...Object.values(totals));
+  const winners = state.entities.filter(e => totals[e.id] === max).map(e => e.id);
+  return { winners, totals, tied: winners.length > 1 };
+}
+
+function matchWins(entityId) {
+  let count = 0;
+  for (let m = 0; m < state.matches.length; m++) {
+    const result = matchWinners(m);
+    if (result && !result.tied && result.winners[0] === entityId) count += 1;
+  }
+  return count;
+}
+
+function winnerLabel(matchIdx) {
+  const result = matchWinners(matchIdx);
+  if (!result) return null;
+  if (result.tied) return "Tie";
+  const ent = state.entities.find(e => e.id === result.winners[0]);
+  return ent ? ent.name : null;
+}
+
 /* ---------- diff ---------- */
 
-function diffFor(entityId) {
-  const own = runningTotal(entityId);
-  const others = state.entities.filter(e => e.id !== entityId).map(e => runningTotal(e.id));
+function diffFor(entityId, matchIdx) {
+  const own = matchTotal(entityId, matchIdx);
+  const others = state.entities
+    .filter(e => e.id !== entityId)
+    .map(e => matchTotal(e.id, matchIdx));
   if (others.length === 0) return 0;
   return own - Math.max(...others);
 }
 
-function makeDiffNode(entityId) {
+function makeDiffNode(entityId, matchIdx) {
   const node = el("div", { className: "diff" });
-  const allEqual = state.entities.every(e => runningTotal(e.id) === runningTotal(entityId));
+  const allEqual = state.entities.every(
+    e => matchTotal(e.id, matchIdx) === matchTotal(entityId, matchIdx)
+  );
   if (allEqual) {
     node.textContent = "Diff: tied";
     return node;
   }
-  const d = diffFor(entityId);
+  const d = diffFor(entityId, matchIdx);
   if (d >= 0) {
     node.textContent = `Diff: ${fmtSigned(d)} (leading)`;
     node.classList.add("score-good");
@@ -259,16 +310,24 @@ function renderEntryGrid() {
   const grid = document.getElementById("entryGrid");
   clear(grid);
   const r = state.rounds[state.currentRound];
+  const mIdx = currentMatchIdx();
 
   for (const ent of state.entities) {
     const card = el("div", { className: "entity-card" });
     card.appendChild(el("div", { className: "name", text: ent.name }));
-    card.appendChild(el("div", { className: "total", text: `Total: ${fmt(runningTotal(ent.id))}` }));
-    card.appendChild(makeDiffNode(ent.id));
+    card.appendChild(el("div", {
+      className: "total",
+      text: `Match total: ${fmt(matchTotal(ent.id, mIdx))}`,
+    }));
+    card.appendChild(el("div", {
+      className: "total",
+      text: `Match wins: ${matchWins(ent.id)}`,
+    }));
+    card.appendChild(makeDiffNode(ent.id, mIdx));
 
     if (state.phase === "bidding") {
       const input = el("input", {
-        attrs: { type: "number", min: 0, max: bidMax(), placeholder: bidPlaceholder() },
+        attrs: { type: "number", min: bidMin(), max: bidMax(), placeholder: bidPlaceholder() },
         dataset: { kind: "bid", entity: ent.id },
       });
       if (r.bids[ent.id] !== undefined) input.value = r.bids[ent.id];
@@ -289,14 +348,15 @@ function renderEntryGrid() {
 
 /* ---------- read inputs ---------- */
 
-function readEntryInputs(kind) {
+function readEntryInputs(kind, minVal = 0) {
+  const maxVal = kind === "bid" ? bidMax() : handsMax();
   const inputs = document.querySelectorAll(`#entryGrid input[data-kind="${kind}"]`);
   const out = {};
   for (const node of inputs) {
     const v = node.value.trim();
     if (v === "") return null;
     const n = parseInt(v, 10);
-    if (!Number.isFinite(n) || n < 0) return null;
+    if (!Number.isFinite(n) || n < minVal || n > maxVal) return null;
     out[node.dataset.entity] = n;
   }
   return out;
@@ -305,9 +365,9 @@ function readEntryInputs(kind) {
 /* ---------- bid / submit / edit ---------- */
 
 function lockBids() {
-  const bids = readEntryInputs("bid");
+  const bids = readEntryInputs("bid", bidMin());
   if (!bids) {
-    alert("Enter a bid for every player/team (whole number ≥ 0).");
+    alert(`Enter a bid for every player/team (whole number ${bidPlaceholder()}).`);
     return;
   }
   state.rounds[state.currentRound].bids = bids;
@@ -325,7 +385,7 @@ function backToBids() {
 function submitRound() {
   const hands = readEntryInputs("hands");
   if (!hands) {
-    alert("Enter hands won for every player/team (whole number ≥ 0).");
+    alert(`Enter hands won for every player/team (whole number ${handsPlaceholder()}).`);
     return;
   }
   const r = state.rounds[state.currentRound];
@@ -370,20 +430,41 @@ function editPrevious() {
 function renderMatchEnd() {
   document.getElementById("entry-card").classList.add("hidden");
   document.getElementById("match-end-card").classList.remove("hidden");
+  const mIdx = currentMatchIdx();
+  const result = matchWinners(mIdx);
+
   document.getElementById("roundTitle").textContent =
-    `Match ${currentMatchIdx() + 1} complete`;
+    `Match ${mIdx + 1} complete`;
   document.getElementById("roundSize").textContent =
-    "Add another match (more rounds) or end the game.";
+    result
+      ? (result.tied
+        ? "This match ended in a tie — no match win awarded."
+        : `Winner: ${winnerLabel(mIdx)} (+1 match win)`)
+      : "Add another match or end the game.";
 
   const live = document.getElementById("standingsLive");
   clear(live);
-  const sorted = [...state.entities].sort((a, b) => runningTotal(b.id) - runningTotal(a.id));
+  const sorted = [...state.entities].sort((a, b) => {
+    const winDiff = matchWins(b.id) - matchWins(a.id);
+    if (winDiff !== 0) return winDiff;
+    return matchTotal(b.id, mIdx) - matchTotal(a.id, mIdx);
+  });
   for (const ent of sorted) {
     const card = el("div", { className: "entity-card" });
     card.appendChild(el("div", { className: "name", text: ent.name }));
-    const t = fmt(runningTotal(ent.id));
-    card.appendChild(el("div", { className: "total " + scoreClass(t), text: `Total: ${t}` }));
-    card.appendChild(makeDiffNode(ent.id));
+    const t = fmt(matchTotal(ent.id, mIdx));
+    card.appendChild(el("div", {
+      className: "total " + scoreClass(t),
+      text: `This match: ${t}`,
+    }));
+    card.appendChild(el("div", {
+      className: "total",
+      text: `Match wins: ${matchWins(ent.id)}`,
+    }));
+    if (result && !result.tied && result.winners[0] === ent.id) {
+      card.appendChild(el("div", { className: "match-winner-badge", text: "Match winner" }));
+    }
+    card.appendChild(makeDiffNode(ent.id, mIdx));
     live.appendChild(card);
   }
 
@@ -431,47 +512,72 @@ function resetToSetup() {
 
 /* ---------- scoreboard ---------- */
 
-function runningTotal(entityId) {
-  let t = 0;
-  for (const r of state.rounds) {
-    if (r.submitted && r.scores[entityId] !== undefined) t += r.scores[entityId];
-  }
-  return t;
+function renderScoreboard() {
+  buildTable(document.getElementById("scoreboard"), { showMatchWinsFooter: true });
 }
 
-function renderScoreboard() { buildTable(document.getElementById("scoreboard")); }
-
 function renderSummary() {
-  const totals = state.entities.map(e => ({
+  const standings = state.entities.map(e => ({
     name: e.name,
-    score: fmt(runningTotal(e.id)),
-  })).sort((a, b) => b.score - a.score);
+    wins: matchWins(e.id),
+  })).sort((a, b) => b.wins - a.wins);
 
   const ol = document.getElementById("standings");
   clear(ol);
-  for (const t of totals) {
+  for (const t of standings) {
     const li = el("li");
     li.appendChild(document.createTextNode(t.name + " "));
-    li.appendChild(el("span", { className: "score " + scoreClass(t.score), text: String(t.score) }));
+    const label = t.wins === 1 ? "1 match" : `${t.wins} matches`;
+    li.appendChild(el("span", { className: "score " + scoreClass(t.wins), text: label }));
     ol.appendChild(li);
   }
 
-  buildTable(document.getElementById("finalBoard"));
+  const results = document.getElementById("matchResults");
+  clear(results);
+  for (let mIdx = 0; mIdx < state.matches.length; mIdx++) {
+    if (!isMatchComplete(mIdx)) continue;
+
+    const card = el("div", { className: "match-result-card" });
+    const heading = el("div", { className: "match-result-heading" });
+    heading.appendChild(el("strong", { text: `Match ${mIdx + 1}` }));
+    heading.appendChild(document.createTextNode(` · ${matchSize(mIdx)} rounds · `));
+    const winnerText = winnerLabel(mIdx);
+    heading.appendChild(el("span", {
+      className: winnerText === "Tie" ? "match-tie" : "match-winner-badge",
+      text: winnerText === "Tie" ? "Tie" : `Won by ${winnerText}`,
+    }));
+    card.appendChild(heading);
+
+    const totals = el("div", { className: "match-result-totals" });
+    const sorted = [...state.entities].sort(
+      (a, b) => matchTotal(b.id, mIdx) - matchTotal(a.id, mIdx)
+    );
+    for (const ent of sorted) {
+      const score = fmt(matchTotal(ent.id, mIdx));
+      const row = el("div", { className: "match-result-row" });
+      row.appendChild(el("span", { text: ent.name }));
+      row.appendChild(el("span", { className: "score " + scoreClass(score), text: String(score) }));
+      totals.appendChild(row);
+    }
+    card.appendChild(totals);
+    results.appendChild(card);
+  }
+
+  buildTable(document.getElementById("finalBoard"), { showMatchWinsFooter: true });
 }
 
-function buildTable(tbl) {
+function buildTable(tbl, options = {}) {
+  const showMatchWinsFooter = options.showMatchWinsFooter === true;
   const thead = tbl.querySelector("thead");
   const tbody = tbl.querySelector("tbody");
   const tfoot = tbl.querySelector("tfoot");
 
-  // header
   clear(thead);
   const headerRow = el("tr");
   headerRow.appendChild(el("th", { className: "row-label", text: "Round" }));
   for (const ent of state.entities) headerRow.appendChild(el("th", { text: ent.name }));
   thead.appendChild(headerRow);
 
-  // body — group rows by match with a divider
   clear(tbody);
   let lastMatchIdx = -1;
   for (let i = 0; i < state.rounds.length; i++) {
@@ -479,6 +585,8 @@ function buildTable(tbl) {
     if (!r.submitted) continue;
 
     if (r.matchIdx !== lastMatchIdx) {
+      if (lastMatchIdx !== -1) appendMatchFooter(tbody, lastMatchIdx);
+
       const divider = el("tr", { className: "match-divider" });
       const td = el("td", {
         attrs: { colspan: state.entities.length + 1 },
@@ -489,7 +597,6 @@ function buildTable(tbl) {
       lastMatchIdx = r.matchIdx;
     }
 
-    // 1-based round index within its match
     let local = 0;
     for (let j = 0; j <= i; j++) {
       if (state.rounds[j].matchIdx === r.matchIdx) local += 1;
@@ -511,27 +618,55 @@ function buildTable(tbl) {
     tbody.appendChild(tr);
   }
 
-  // footer = totals + diffs
+  if (lastMatchIdx !== -1) appendMatchFooter(tbody, lastMatchIdx);
+
   clear(tfoot);
-  const totalRow = el("tr");
-  totalRow.appendChild(el("td", { className: "row-label", text: "Total" }));
+  if (showMatchWinsFooter) {
+    const winsRow = el("tr");
+    winsRow.appendChild(el("td", { className: "row-label", text: "Match wins" }));
+    for (const ent of state.entities) {
+      const td = el("td");
+      const w = matchWins(ent.id);
+      td.appendChild(el("span", { className: scoreClass(w), text: String(w) }));
+      winsRow.appendChild(td);
+    }
+    tfoot.appendChild(winsRow);
+  }
+}
+
+function appendMatchFooter(tbody, matchIdx) {
+  const totalRow = el("tr", { className: "match-footer" });
+  totalRow.appendChild(el("td", { className: "row-label", text: "Match total" }));
   for (const ent of state.entities) {
     const td = el("td");
-    const t = fmt(runningTotal(ent.id));
+    const t = fmt(matchTotal(ent.id, matchIdx));
     td.appendChild(el("span", { className: scoreClass(t), text: String(t) }));
     totalRow.appendChild(td);
   }
-  tfoot.appendChild(totalRow);
+  tbody.appendChild(totalRow);
 
-  const diffRow = el("tr");
-  diffRow.appendChild(el("td", { className: "row-label", text: "Diff" }));
-  for (const ent of state.entities) {
-    const td = el("td");
-    const d = diffFor(ent.id);
-    td.appendChild(el("span", { className: scoreClass(d), text: fmtSigned(d) }));
-    diffRow.appendChild(td);
+  if (!isMatchComplete(matchIdx)) return;
+
+  const result = matchWinners(matchIdx);
+  const winnerRow = el("tr", { className: "match-footer winner-row" });
+  winnerRow.appendChild(el("td", {
+    className: "row-label",
+    text: result.tied ? "Result" : "Winner",
+  }));
+  if (result.tied) {
+    const td = el("td", { attrs: { colspan: String(state.entities.length) } });
+    td.appendChild(el("span", { className: "match-tie", text: "Tie" }));
+    winnerRow.appendChild(td);
+  } else {
+    for (const ent of state.entities) {
+      const td = el("td");
+      if (result.winners[0] === ent.id) {
+        td.appendChild(el("span", { className: "match-winner-badge", text: ent.name }));
+      }
+      winnerRow.appendChild(td);
+    }
   }
-  tfoot.appendChild(diffRow);
+  tbody.appendChild(winnerRow);
 }
 
 /* ---------- boot ---------- */

@@ -266,6 +266,58 @@ button.ghost {
   border-bottom: 1px solid var(--border);
 }
 
+.match-footer td {
+  font-weight: 700;
+  background: rgba(110, 168, 255, 0.05);
+}
+
+.match-footer.winner-row td {
+  border-bottom: 2px solid var(--border);
+}
+
+.match-winner-badge {
+  color: var(--good);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.match-tie {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.match-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-result-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.match-result-heading {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.match-result-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.match-result-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  padding: 2px 0;
+}
+
 /* ----- scoreboard ----- */
 .table-wrap {
   overflow-x: auto;

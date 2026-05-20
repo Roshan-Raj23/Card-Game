@@ -46,7 +46,7 @@
 
       <div class="card">
         <h3>First Match — Number of Rounds</h3>
-        <p class="hint">A match is a series of rounds. Each round has 13 hands. After this match finishes you can add another.</p>
+        <p class="hint">A match is a series of rounds. Each round has 13 hands. Whoever leads after a match wins +1. Play more matches until you end the game.</p>
         <div class="size-grid">
           <label><input type="radio" name="match-size" value="4" checked /> 4 rounds</label>
           <label><input type="radio" name="match-size" value="8" /> 8 rounds</label>
@@ -83,7 +83,7 @@
 
       <div class="card hidden" id="match-end-card">
         <h3>Match Complete</h3>
-        <p class="hint">Add another match (more rounds) or end the game and see the final standings.</p>
+        <p class="hint">Match winner gets +1. Add another match or end the game to see match results.</p>
         <div id="standingsLive" class="entry-grid"></div>
         <h3 style="margin-top:18px">Next Match — Number of Rounds</h3>
         <div class="size-grid">
@@ -115,14 +115,20 @@
 
     <!-- ===================== SUMMARY SCREEN ===================== -->
     <section id="summary-screen" class="screen">
-      <h2>Final Scores</h2>
+      <h2>Final Results</h2>
 
       <div class="card">
+        <h3>Match Wins</h3>
         <ol id="standings" class="standings"></ol>
       </div>
 
       <div class="card">
-        <h3>Full Scoreboard</h3>
+        <h3>Match Results</h3>
+        <div id="matchResults" class="match-results"></div>
+      </div>
+
+      <div class="card">
+        <h3>Scoreboard by Match</h3>
         <div class="table-wrap">
           <table id="finalBoard">
             <thead></thead>
